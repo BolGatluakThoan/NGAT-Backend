@@ -1,3 +1,4 @@
+
 # NGAT Master Guide API
 
 Express and PostgreSQL API foundation for the NGAT student application.
