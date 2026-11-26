@@ -1,0 +1,68 @@
+# NGAT Master Guide API
+
+Express and PostgreSQL API foundation for the NGAT student application.
+
+## Setup
+
+1. Install Node.js LTS and PostgreSQL.
+2. From this directory, run `npm install`.
+3. Copy `.env.example` to `.env` and set `DATABASE_URL` for a local PostgreSQL database.
+4. Create the database named in `DATABASE_URL`.
+5. Run `npm run db:migrate`.
+6. Run `npm run dev`.
+
+The API listens on port `4000` by default. `GET /api/v1/health` checks PostgreSQL connectivity; `GET /api/v1/config` returns the public configuration stored in the database. Administrators manage public configuration, including branding, contacts, and About page content, through the authenticated administration panels.
+
+Run the React client from `../client` with `npm run dev`. Its Vite development proxy forwards `/api` requests to `http://127.0.0.1:4000`; for a separate production API host, set `VITE_API_BASE_URL` when building the client.
+
+Student auth routes:
+
+- `POST /api/v1/auth/register` accepts `displayName`, `password`, and at least one of `email` or E.164 `phone`.
+- `POST /api/v1/auth/login` accepts `identifier` (email or phone) and `password`.
+- `GET /api/v1/auth/me` returns the current account.
+- `POST /api/v1/auth/logout` revokes the current session.
+
+Auth uses bcrypt password hashes and opaque, hashed server-side sessions in HttpOnly cookies. Browser requests must send credentials, and production origins must be listed in `CORS_ORIGINS`. Registration is rate-limited; contact verification, password reset, and account recovery are not implemented yet.
+
+Administrators can manage subjects and lessons through the admin-only `/api/v1/admin` routes and the client’s **Content Admin** page. The role is never accepted from public registration. To grant admin access to a trusted existing account, connect pgAdmin to `ngat_master_guide` and run:
+
+```sql
+UPDATE student_accounts
+SET role = 'admin'
+WHERE lower(email) = lower('your-account-email@example.com')
+RETURNING id, email, role;
+```
+
+Sign out and back in after changing the role. The admin content API writes an audit event for each create/update/delete. Deleting a parent lesson or subject also permanently deletes its sub-lessons or lessons after an explicit confirmation. Run migrations after pulling changes to create the audit table.
+
+The lesson editor supports regular lessons, practice quizzes, and mock exams. Quiz authors can set instructions, time limit, difficulty, question group/type, passage, dynamic answer choices, the correct choice, explanation, and optional diagram markup. Quiz questions are stored in the lesson `content.quiz` array; `correct` is a zero-based choice index. Students see their selected and correct answers, correctness, and explanations after submission. Scores are calculated in the browser and are not saved.
+
+Admins can add an image link or upload JPEG, PNG, WebP, or GIF images (up to 5 MB) for subjects, lessons/exams, and individual quiz questions. Uploaded images are stored under `server/assets/user-content` with generated filenames and are served only to signed-in users. Run `npm run db:migrate` to add subject image fields.
+
+## Importing the existing course
+
+After migrations are current, import the course pages from the existing static app:
+
+```powershell
+npm run db:import-legacy -- "C:\Users\AMU\Documents\app"
+```
+
+The importer creates the seven course parts, lesson/sub-lesson hierarchy, and copies referenced image assets into `server/assets/course`. Mock-exam question data and supported practice-question pages are parsed into JSON for the interactive player; source scripts are never executed or copied. It is safe to rerun: quiz data is backfilled only when a lesson has no quiz, and generic practice titles are upgraded to the source page title. Security/licensing files are excluded.
+
+## Manual payments
+
+Run `npm run db:migrate` to create the payment tables and account access fields. Payments are disabled by default; accounts created before this migration remain free. An administrator can configure the amount, access duration, recipient details, and how long payment details stay visible from **Content Admin → Payments**. When payments are enabled, only new registrations require payment. Existing free student accounts keep their access.
+
+Admins can assign the **Payment reviewer** role from **Content Admin → Users**. Reviewers see receipt images in a private review queue and can approve or reject submissions. Approval grants the configured learning-access period. Reviewers should verify the transaction against the receiving Telebirr or bank account, not rely on the uploaded screenshot alone. Receipt files are stored privately and served only to the submitting student, an admin, or a payment reviewer.
+
+The payment flow uses browser-based OCR for English and Amharic receipt text. A strong reference and full-amount match can enable access immediately, but the receipt remains in the admin/reviewer queue for later verification. If OCR detects a matching reference and an amount below the configured price, access stays locked; the student sees an estimated balance due and staff receive a payment-review alert. OCR estimates can be wrong and cannot establish that funds arrived. Reviewers must verify the receiving account records before approving or rejecting a payment. Receipts remain privately available in the queue.
+
+The notification bell shows new registrations and unread contact messages to admins, and pending receipt reviews to admins and payment reviewers. Registration and contact alerts clear when opened; payment alerts remain until the submission is approved or rejected.
+
+Disabling payments makes pending accounts free, expires unfinished submissions and open detail-reveal sessions, and permits learning access while payments remain disabled. The API checks access for both learning endpoints and course assets; hiding payment screens in the client is not the access-control boundary.
+
+## Current scope
+
+The migrations create app configuration, hierarchical subject/lesson tables, student accounts, sessions, source tracking, admin audit events, and manual-payment records. Admin CRUD endpoints are role-protected. Student content routes expose only published subjects and lessons and require an active session and learning access. Contact verification, account recovery, and saved mock-exam scores are not implemented. Mock-exam scoring is calculated in the browser and is not saved to the account.
+
+Production deployment must use HTTPS, a managed secret store for environment variables, and a database account with only the permissions the API requires. The in-memory auth rate limiter is suitable for a single development instance; production multi-instance deployments need a shared rate-limit store.
