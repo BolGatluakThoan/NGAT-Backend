@@ -23,7 +23,7 @@ Student auth routes:
 - `GET /api/v1/auth/me` returns the current account.
 - `POST /api/v1/auth/logout` revokes the current session.
 
-Auth uses bcrypt password hashes and opaque, hashed server-side sessions in HttpOnly cookies. Browser requests must send credentials, and production origins must be listed in `CORS_ORIGINS`. Registration is rate-limited; contact verification, password reset, and account recovery are not implemented yet.
+Auth uses bcrypt password hashes and opaque, hashed server-side sessions in HttpOnly cookies. Browser requests must send credentials, and production origins must be listed in `CORS_ORIGINS`. For the Capacitor Android app, include `https://localhost` in `CORS_ORIGINS`; production session cookies use `SameSite=None; Secure` for cross-origin credentialed requests. Registration is rate-limited; contact verification, password reset, and account recovery are not implemented yet.
 
 Administrators can manage subjects and lessons through the admin-only `/api/v1/admin` routes and the client’s **Content Admin** page. The role is never accepted from public registration. To grant admin access to a trusted existing account, connect pgAdmin to `ngat_master_guide` and run:
 
