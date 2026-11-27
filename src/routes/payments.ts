@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import express, { Router, type Response } from 'express'
 import { fileURLToPath } from 'node:url'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import { requireAdmin, requirePaymentReviewer, requireStudentSession } from '../auth/middleware.js'
+import { deleteCloudinaryImage, downloadPrivateImage, uploadCloudinaryImage } from '../cloudinary.js'
 import { pool } from '../db/pool.js'
 
 export const paymentsRouter = Router()
@@ -134,6 +134,14 @@ function getImageType(contentType: string | undefined, image: Buffer) {
     { type: 'image/webp', extension: '.webp', matches: (file: Buffer) => file.length >= 12 && file.toString('ascii', 0, 4) === 'RIFF' && file.toString('ascii', 8, 12) === 'WEBP' },
   ]
   return imageTypes.find((imageType) => imageType.type === contentType && imageType.matches(image))
+}
+
+async function cleanupUploadedReceipt(publicId: string) {
+  try {
+    await deleteCloudinaryImage(publicId, 'authenticated')
+  } catch (error) {
+    console.error('Could not remove an incomplete Cloudinary payment receipt upload:', error)
+  }
 }
 
 async function writePaymentAudit(
@@ -425,11 +433,15 @@ paymentsRouter.post(
       return
     }
 
-    const filename = `${randomUUID()}${imageType.extension}`
-    const filePath = path.join(receiptDirectory, filename)
+    let uploadedPublicId: string | undefined
     try {
-      await mkdir(receiptDirectory, { recursive: true })
-      await writeFile(filePath, request.body, { flag: 'wx' })
+      const uploaded = await uploadCloudinaryImage(
+        request.body,
+        `ngat_receipt_${randomUUID()}`,
+        'authenticated',
+      )
+      uploadedPublicId = uploaded.public_id
+      const receiptReference = `cloudinary:${uploaded.public_id}.${uploaded.format}`
       const referenceFound = request.get('x-ocr-reference-found') === 'true'
       const amountFound = request.get('x-ocr-amount-found') === 'true'
       const confidenceHeader = Number(request.get('x-ocr-confidence') ?? 0)
@@ -482,7 +494,7 @@ paymentsRouter.post(
                automated_review_at = now(),
                updated_at = now()
            WHERE id = $1`,
-          [submission.id, filename, automatedReviewStatus, confidence, detectedAmount],
+          [submission.id, receiptReference, automatedReviewStatus, confidence, detectedAmount],
         )
         if (autoApproved) {
           await client.query(
@@ -517,7 +529,8 @@ paymentsRouter.post(
       })
 
       if (!result) {
-        await rm(filePath, { force: true })
+        await cleanupUploadedReceipt(uploadedPublicId)
+        uploadedPublicId = undefined
         response.status(404).json({ error: { code: 'PAYMENT_NOT_FOUND', message: 'The payment submission is not available for a receipt.' } })
         return
       }
@@ -537,9 +550,7 @@ paymentsRouter.post(
           : null,
       })
     } catch (error) {
-      await rm(filePath, { force: true }).catch((cleanupError: unknown) => {
-        console.error('Could not remove an incomplete payment receipt upload:', cleanupError)
-      })
+      if (uploadedPublicId) await cleanupUploadedReceipt(uploadedPublicId)
       next(error)
     }
   },
@@ -561,6 +572,27 @@ paymentsRouter.get('/submissions/:submissionId/receipt', requireStudentSession, 
         && request.student!.role !== 'admin'
         && request.student!.role !== 'payment_reviewer')) {
       response.status(404).json({ error: { code: 'RECEIPT_NOT_FOUND', message: 'The receipt is not available.' } })
+      return
+    }
+
+    const cloudinaryReceipt = /^cloudinary:(ngat_receipt_[0-9a-f-]{36})\.(jpe?g|png|webp)$/i
+      .exec(submission.receipt_filename)
+    if (submission.receipt_filename.startsWith('cloudinary:')) {
+      if (!cloudinaryReceipt) {
+        response.status(404).json({ error: { code: 'RECEIPT_NOT_FOUND', message: 'The receipt is not available.' } })
+        return
+      }
+
+      const image = await downloadPrivateImage(
+        cloudinaryReceipt[1]!,
+        cloudinaryReceipt[2]!.toLowerCase(),
+      )
+      response.set({
+        'Cache-Control': 'private, no-store',
+        'Content-Type': image.contentType,
+        'X-Content-Type-Options': 'nosniff',
+      })
+      response.send(image.image)
       return
     }
 

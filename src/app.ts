@@ -4,6 +4,7 @@ import express, { type ErrorRequestHandler } from 'express'
 import { fileURLToPath } from 'node:url'
 import { env } from './config/env.js'
 import { requireLearningAccess, requireStudentSession } from './auth/middleware.js'
+import { downloadAuthenticatedImage } from './cloudinary.js'
 import { authRouter } from './routes/auth.js'
 import { adminRouter } from './routes/admin.js'
 import { configRouter } from './routes/config.js'
@@ -17,6 +18,34 @@ export const app = express()
 const courseAssetsDirectory = fileURLToPath(new URL('../assets/course/', import.meta.url))
 const userAssetsDirectory = fileURLToPath(new URL('../assets/user-content/', import.meta.url))
 const brandingAssetsDirectory = fileURLToPath(new URL('../assets/branding/', import.meta.url))
+const userAssetsRouter = express.Router()
+
+userAssetsRouter.use(requireStudentSession, requireLearningAccess)
+userAssetsRouter.get('/:assetName', async (request, response, next) => {
+  const asset = /^cld_([0-9a-f-]{36})\.(jpe?g|png|webp|gif)$/i.exec(request.params.assetName)
+  if (!asset) {
+    next()
+    return
+  }
+
+  try {
+    const image = await downloadAuthenticatedImage(`ngat_assets_${asset[1]}`, asset[2]!.toLowerCase())
+    response.set({
+      'Cache-Control': 'private, no-store',
+      'Content-Type': image.contentType,
+      'X-Content-Type-Options': 'nosniff',
+    })
+    response.send(image.image)
+  } catch (error) {
+    next(error)
+  }
+})
+userAssetsRouter.use(express.static(userAssetsDirectory, {
+  index: false,
+  dotfiles: 'deny',
+  immutable: true,
+  maxAge: '1y',
+}))
 
 app.disable('x-powered-by')
 app.use(cors({
@@ -47,12 +76,7 @@ app.use('/api/v1/branding-assets', express.static(brandingAssetsDirectory, {
   maxAge: '1y',
 }))
 app.use('/api/v1/content/assets', requireStudentSession, requireLearningAccess, express.static(courseAssetsDirectory, { index: false }))
-app.use('/api/v1/content/user-assets', requireStudentSession, requireLearningAccess, express.static(userAssetsDirectory, {
-  index: false,
-  dotfiles: 'deny',
-  immutable: true,
-  maxAge: '1y',
-}))
+app.use('/api/v1/content/user-assets', userAssetsRouter)
 app.use('/api/v1/content', contentRouter)
 app.use('/api/v1/admin', adminRouter)
 

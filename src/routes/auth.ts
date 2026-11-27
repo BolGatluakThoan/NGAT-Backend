@@ -1,14 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { randomUUID } from 'node:crypto'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
-import path from 'node:path'
 import express, { Router } from 'express'
-import { fileURLToPath } from 'node:url'
 import bcrypt from 'bcryptjs'
 import rateLimit from 'express-rate-limit'
 import { z } from 'zod'
 import { pool } from '../db/pool.js'
 import { optionalStudentSession, requireStudentSession } from '../auth/middleware.js'
+import { deleteCloudinaryImage, uploadCloudinaryImage } from '../cloudinary.js'
 import {
   clearSessionCookie,
   createSessionToken,
@@ -19,7 +17,6 @@ import {
 } from '../auth/session.js'
 
 export const authRouter = Router()
-const userAssetsDirectory = fileURLToPath(new URL('../../assets/user-content/', import.meta.url))
 const dummyPasswordHash = bcrypt.hash(randomBytes(32).toString('hex'), 12)
 
 function isSafeProfileImageUrl(value: string) {
@@ -383,19 +380,25 @@ authRouter.post(
       return
     }
 
-    const filename = `${randomUUID()}${imageType.extension}`
-    const filePath = path.join(userAssetsDirectory, filename)
-    const avatarUrl = `/content/user-assets/${filename}`
+    const assetId = randomUUID()
+    let uploadedPublicId: string | undefined
     try {
-      await mkdir(userAssetsDirectory, { recursive: true })
-      await writeFile(filePath, request.body, { flag: 'wx' })
+      const uploaded = await uploadCloudinaryImage(request.body, `ngat_assets_${assetId}`, 'authenticated')
+      uploadedPublicId = uploaded.public_id
+      const avatarUrl = `/content/user-assets/cld_${assetId}.${uploaded.format}`
       await pool.query(
         'UPDATE student_accounts SET avatar_url = $2, updated_at = now() WHERE id = $1',
         [request.student!.id, avatarUrl],
       )
       response.status(201).json({ avatarUrl })
     } catch (error) {
-      await rm(filePath, { force: true }).catch(() => undefined)
+      if (uploadedPublicId) {
+        try {
+          await deleteCloudinaryImage(uploadedPublicId, 'authenticated')
+        } catch (cleanupError) {
+          console.error('Could not remove an incomplete Cloudinary avatar upload:', cleanupError)
+        }
+      }
       next(error)
     }
   },

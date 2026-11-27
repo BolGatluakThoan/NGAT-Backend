@@ -1,21 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
-import path from 'node:path'
 import express, { Router } from 'express'
 import bcrypt from 'bcryptjs'
-import { fileURLToPath } from 'node:url'
 import type { PoolClient } from 'pg'
 import type { Response } from 'express'
 import { z } from 'zod'
 import { requireAdmin, requireStudentSession } from '../auth/middleware.js'
+import { uploadCloudinaryImage } from '../cloudinary.js'
 import { pool } from '../db/pool.js'
 
 export const adminRouter = Router()
 adminRouter.use(requireStudentSession, requireAdmin)
 
 const uuidSchema = z.uuid()
-const userAssetsDirectory = fileURLToPath(new URL('../../assets/user-content/', import.meta.url))
-const brandingAssetsDirectory = fileURLToPath(new URL('../../assets/branding/', import.meta.url))
 function isInternalImagePath(value: string) {
   const pathname = value.split(/[?#]/, 1)[0] ?? ''
   if (!pathname.startsWith('/api/v1/content/user-assets/') && !pathname.startsWith('/api/v1/content/assets/')) return false
@@ -625,10 +621,9 @@ adminRouter.post(
     }
 
     try {
-      const filename = `${randomUUID()}${detectedType.extension}`
-      await mkdir(userAssetsDirectory, { recursive: true })
-      await writeFile(path.join(userAssetsDirectory, filename), request.body, { flag: 'wx' })
-      response.status(201).json({ path: `/content/user-assets/${filename}` })
+      const assetId = randomUUID()
+      const uploaded = await uploadCloudinaryImage(request.body, `ngat_assets_${assetId}`, 'authenticated')
+      response.status(201).json({ path: `/content/user-assets/cld_${assetId}.${uploaded.format}` })
     } catch (error) {
       next(error)
     }
@@ -658,10 +653,8 @@ adminRouter.post(
     }
 
     try {
-      const filename = `${randomUUID()}${imageType.extension}`
-      await mkdir(brandingAssetsDirectory, { recursive: true })
-      await writeFile(path.join(brandingAssetsDirectory, filename), request.body, { flag: 'wx' })
-      response.status(201).json({ path: `/branding-assets/${filename}` })
+      const uploaded = await uploadCloudinaryImage(request.body, `ngat_branding_${randomUUID()}`, 'upload')
+      response.status(201).json({ path: uploaded.secure_url })
     } catch (error) {
       next(error)
     }

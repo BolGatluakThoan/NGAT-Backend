@@ -7,7 +7,7 @@ Express and PostgreSQL API foundation for the NGAT student application.
 
 1. Install Node.js LTS and PostgreSQL.
 2. From this directory, run `npm install`.
-3. Copy `.env.example` to `.env` and set `DATABASE_URL` for a local PostgreSQL database.
+3. Copy `.env.example` to `.env` and set `DATABASE_URL` for a local PostgreSQL database. Set the Cloudinary credentials too if you will upload media.
 4. Create the database named in `DATABASE_URL`.
 5. Run `npm run db:migrate`.
 6. Run `npm run dev`.
@@ -38,7 +38,7 @@ Sign out and back in after changing the role. The admin content API writes an au
 
 The lesson editor supports regular lessons, practice quizzes, and mock exams. Quiz authors can set instructions, time limit, difficulty, question group/type, passage, dynamic answer choices, the correct choice, explanation, and optional diagram markup. Quiz questions are stored in the lesson `content.quiz` array; `correct` is a zero-based choice index. Students see their selected and correct answers, correctness, and explanations after submission. Scores are calculated in the browser and are not saved.
 
-Admins can add an image link or upload JPEG, PNG, WebP, or GIF images (up to 5 MB) for subjects, lessons/exams, and individual quiz questions. Uploaded images are stored under `server/assets/user-content` with generated filenames and are served only to signed-in users. Run `npm run db:migrate` to add subject image fields.
+Admins can add an image link or upload JPEG, PNG, WebP, or GIF images (up to 5 MB) for subjects, lessons/exams, and individual quiz questions. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment. Course images and profile avatars are uploaded as authenticated Cloudinary assets and served through the API's existing session and learning-access checks. Branding images use secure Cloudinary delivery URLs. Existing local uploads remain available from the backend's assets directory. Never commit `.env` or expose the API secret in client code.
 
 ## Importing the existing course
 
@@ -54,7 +54,7 @@ The importer creates the seven course parts, lesson/sub-lesson hierarchy, and co
 
 Run `npm run db:migrate` to create the payment tables and account access fields. Payments are disabled by default; accounts created before this migration remain free. An administrator can configure the amount, access duration, recipient details, and how long payment details stay visible from **Content Admin → Payments**. When payments are enabled, only new registrations require payment. Existing free student accounts keep their access.
 
-Admins can assign the **Payment reviewer** role from **Content Admin → Users**. Reviewers see receipt images in a private review queue and can approve or reject submissions. Approval grants the configured learning-access period. Reviewers should verify the transaction against the receiving Telebirr or bank account, not rely on the uploaded screenshot alone. Receipt files are stored privately and served only to the submitting student, an admin, or a payment reviewer.
+Admins can assign the **Payment reviewer** role from **Content Admin → Users**. Reviewers see receipt images in a private review queue and can approve or reject submissions. Approval grants the configured learning-access period. Reviewers should verify the transaction against the receiving Telebirr or bank account, not rely on the uploaded screenshot alone. New receipt images are stored as authenticated Cloudinary assets and downloaded through the API only after checking that the requester is the submitting student, an admin, or a payment reviewer. Older local receipts remain available.
 
 The payment flow uses browser-based OCR for English and Amharic receipt text. A strong reference and full-amount match can enable access immediately, but the receipt remains in the admin/reviewer queue for later verification. If OCR detects a matching reference and an amount below the configured price, access stays locked; the student sees an estimated balance due and staff receive a payment-review alert. OCR estimates can be wrong and cannot establish that funds arrived. Reviewers must verify the receiving account records before approving or rejecting a payment. Receipts remain privately available in the queue.
 
