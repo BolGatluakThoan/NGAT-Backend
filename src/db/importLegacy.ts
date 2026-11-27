@@ -280,6 +280,7 @@ function routeForLocalLink(
 async function extractBodyHtml(
   pagePath: string,
   sourceRoutes: Map<string, string>,
+  removeQuiz: boolean,
 ) {
   const $ = load(await readFile(pagePath, 'utf8'))
   const $content = $('.lesson-wrapper').first().length
@@ -292,6 +293,7 @@ async function extractBodyHtml(
     'nav', 'footer', 'script', 'style', 'form', 'button', '.breadcrumb',
     '.lesson-nav', '.scroll-controls', '.progress-indicator', '.trial-badge',
   ].join(',')).remove()
+  if (removeQuiz) $content.find('.quiz-container, #quizContainer, #quizSummary').remove()
   $content.find('a').each((_index, element) => {
     const anchor = $(element)
     const href = anchor.attr('href')
@@ -405,9 +407,8 @@ async function parseSubjectFolders(): Promise<SubjectPlan[]> {
       const quizData = /^mock-exam-\d+\.html$/i.test(path.basename(lessonHtmlPath))
         ? await extractExamQuestions(lessonHtmlPath)
         : null
-      const practiceQuiz = /practice[_-]?questions\.html$/i.test(path.basename(lessonHtmlPath))
-        ? await extractPracticeQuiz(lessonHtmlPath)
-        : null
+      const practiceQuiz = await extractPracticeQuiz(lessonHtmlPath)
+      const isDedicatedPracticeQuiz = /practice[_-]?questions\.html$/i.test(path.basename(lessonHtmlPath))
       const lessonQuizData = quizData ?? practiceQuiz?.questions ?? null
       const lesson: LessonPlan = {
         id: randomUUID(),
@@ -416,12 +417,16 @@ async function parseSubjectFolders(): Promise<SubjectPlan[]> {
         sourceHtmlPath: lessonHtmlPath,
         subjectId: subject.id,
         parentId: null,
-        title: practiceQuiz?.title || text(card.find('.lesson-title').first().text() || card.text()),
+        title: isDedicatedPracticeQuiz && practiceQuiz?.title
+          ? practiceQuiz.title
+          : text(card.find('.lesson-title').first().text() || card.text()),
         summary: text(card.find('.lesson-desc').first().text()),
         durationMinutes: durationFrom(card.find('.lesson-meta').text()),
         displayOrder: lessonIndex,
         thumbnailSource: card.find('img').first().attr('src') ?? null,
-        bodyHtml: lessonQuizData ? '' : null,
+        bodyHtml: lessonQuizData
+          ? practiceQuiz && !isDedicatedPracticeQuiz ? null : ''
+          : null,
         quizData: lessonQuizData,
         quizKind: quizData ? 'mock' : practiceQuiz ? 'practice' : null,
         quizInstructions: practiceQuiz?.instructions ?? '',
@@ -451,9 +456,8 @@ async function parseSubjectFolders(): Promise<SubjectPlan[]> {
           const mockQuestions = /^mock-exam-\d+\.html$/i.test(path.basename(childPath))
             ? await extractExamQuestions(childPath)
             : null
-          const practiceQuiz = /practice[_-]?questions\.html$/i.test(path.basename(childPath))
-            ? await extractPracticeQuiz(childPath)
-            : null
+          const practiceQuiz = await extractPracticeQuiz(childPath)
+          const isDedicatedPracticeQuiz = /practice[_-]?questions\.html$/i.test(path.basename(childPath))
           const childQuizData = mockQuestions ?? practiceQuiz?.questions ?? null
 
           const child: LessonPlan = {
@@ -463,12 +467,16 @@ async function parseSubjectFolders(): Promise<SubjectPlan[]> {
             sourceHtmlPath: childPath,
             subjectId: subject.id,
             parentId: lesson.id,
-            title: practiceQuiz?.title || text(childCard.find('.sub-title').first().text() || childCard.text()),
+            title: isDedicatedPracticeQuiz && practiceQuiz?.title
+              ? practiceQuiz.title
+              : text(childCard.find('.sub-title').first().text() || childCard.text()),
             summary: text(childCard.find('.sub-desc').first().text()),
             durationMinutes: durationFrom(childCard.find('.sub-meta').text()),
             displayOrder: childIndex,
             thumbnailSource: null,
-            bodyHtml: childQuizData ? '' : null,
+            bodyHtml: childQuizData
+              ? practiceQuiz && !isDedicatedPracticeQuiz ? null : ''
+              : null,
             quizData: childQuizData,
             quizKind: mockQuestions ? 'mock' : practiceQuiz ? 'practice' : null,
             quizInstructions: practiceQuiz?.instructions ?? '',
@@ -491,9 +499,8 @@ async function parseSubjectFolders(): Promise<SubjectPlan[]> {
           const mockQuestions = /^mock-exam-\d+\.html$/i.test(path.basename(childPath))
             ? await extractExamQuestions(childPath)
             : null
-          const practiceQuiz = /practice[_-]?questions\.html$/i.test(path.basename(childPath))
-            ? await extractPracticeQuiz(childPath)
-            : null
+          const practiceQuiz = await extractPracticeQuiz(childPath)
+          const isDedicatedPracticeQuiz = /practice[_-]?questions\.html$/i.test(path.basename(childPath))
           const childQuizData = mockQuestions ?? practiceQuiz?.questions ?? null
           subject.lessons.push({
             id: randomUUID(),
@@ -502,12 +509,16 @@ async function parseSubjectFolders(): Promise<SubjectPlan[]> {
             sourceHtmlPath: childPath,
             subjectId: subject.id,
             parentId: lesson.id,
-            title: text(fallbackTitle) || path.basename(childPath, path.extname(childPath)).replace(/[_-]+/g, ' '),
+            title: isDedicatedPracticeQuiz && practiceQuiz?.title
+              ? practiceQuiz.title
+              : text(fallbackTitle) || path.basename(childPath, path.extname(childPath)).replace(/[_-]+/g, ' '),
             summary: text(fallbackSummary),
             durationMinutes: durationFrom(fallbackDuration),
             displayOrder: sublessonCards.length + childIndex,
             thumbnailSource: null,
-            bodyHtml: childQuizData ? '' : null,
+            bodyHtml: childQuizData
+              ? practiceQuiz && !isDedicatedPracticeQuiz ? null : ''
+              : null,
             quizData: childQuizData,
             quizKind: mockQuestions ? 'mock' : practiceQuiz ? 'practice' : null,
             quizInstructions: practiceQuiz?.instructions ?? '',
@@ -578,8 +589,12 @@ async function prepareLessonContent(plans: SubjectPlan[], sourceRoutes: Map<stri
   for (const subject of plans) {
     for (const lesson of subject.lessons) {
       const hasChildren = subject.lessons.some((candidate) => candidate.parentId === lesson.id)
-      if (lesson.bodyHtml === null && (lesson.parentId !== null || !hasChildren)) {
-        lesson.bodyHtml = await extractBodyHtml(lesson.sourceHtmlPath, sourceRoutes)
+      if (lesson.bodyHtml === null && (lesson.parentId !== null || !hasChildren || Boolean(lesson.quizData && lesson.quizKind === 'practice'))) {
+        lesson.bodyHtml = await extractBodyHtml(
+          lesson.sourceHtmlPath,
+          sourceRoutes,
+          Boolean(lesson.quizData),
+        )
       }
     }
   }
@@ -609,7 +624,7 @@ async function importContent(plans: SubjectPlan[]) {
           : null
         const content = {
           ...(thumbnail ? { thumbnail } : {}),
-          ...(lesson.bodyHtml && !lesson.quizData ? { bodyHtml: lesson.bodyHtml } : {}),
+          ...(lesson.bodyHtml ? { bodyHtml: lesson.bodyHtml } : {}),
           ...(lesson.quizData ? {
             quiz: lesson.quizData,
             quizKind: lesson.quizKind ?? 'mock',
@@ -634,14 +649,16 @@ async function importContent(plans: SubjectPlan[]) {
           await client.query(
             `UPDATE lessons
              SET content = (content - 'bodyHtml') || jsonb_build_object(
-               'quiz', $1::jsonb,
-               'quizKind', $2::text,
-               'quizDurationMinutes', $3::int,
-               'quizInstructions', $4::text,
-               'quizDifficulty', $5::text
+               'bodyHtml', $1::text,
+               'quiz', $2::jsonb,
+               'quizKind', $3::text,
+               'quizDurationMinutes', $4::int,
+               'quizInstructions', $5::text,
+               'quizDifficulty', $6::text
              )
-             WHERE source_key = $6 AND NOT (content ? 'quiz')`,
+             WHERE source_key = $7 AND NOT (content ? 'quiz')`,
             [
+              lesson.bodyHtml ?? '',
               JSON.stringify(lesson.quizData),
               lesson.quizKind ?? 'mock',
               lesson.quizDurationMinutes ?? lesson.durationMinutes ?? 180,

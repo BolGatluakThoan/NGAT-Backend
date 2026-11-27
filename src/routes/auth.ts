@@ -117,10 +117,28 @@ function isUniqueViolation(error: unknown): boolean {
 async function issueSession(accountId: string, response: Parameters<typeof setSessionCookie>[0]) {
   const token = createSessionToken()
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS)
-  await pool.query(
-    'INSERT INTO auth_sessions (account_id, token_hash, expires_at) VALUES ($1, $2, $3)',
-    [accountId, hashSessionToken(token), expiresAt],
-  )
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query(
+      'SELECT id FROM student_accounts WHERE id = $1 FOR UPDATE',
+      [accountId],
+    )
+    await client.query(
+      'UPDATE auth_sessions SET revoked_at = now() WHERE account_id = $1 AND revoked_at IS NULL',
+      [accountId],
+    )
+    await client.query(
+      'INSERT INTO auth_sessions (account_id, token_hash, expires_at) VALUES ($1, $2, $3)',
+      [accountId, hashSessionToken(token), expiresAt],
+    )
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
   setSessionCookie(response, token)
 }
 
