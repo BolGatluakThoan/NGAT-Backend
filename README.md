@@ -13,12 +13,13 @@ Express and PostgreSQL API foundation for the NGAT student application.
 6. Run `npm run dev`.
 
 The API listens on port `4000` by default. `GET /api/v1/health` checks PostgreSQL connectivity; `GET /api/v1/config` returns the public configuration stored in the database. Administrators manage public configuration, including branding, contacts, and About page content, through the authenticated administration panels.
+The **Admin → Branding** panel manages both the sign-in welcome and the logged-in home-page greeting, including an optional background image uploaded to the API or provided as an HTTP(S) URL.
 
 Run the React client from `../client` with `npm run dev`. Its Vite development proxy forwards `/api` requests to `http://127.0.0.1:4000`; for a separate production API host, set `VITE_API_BASE_URL` when building the client.
 
 Student auth routes:
 
-- `POST /api/v1/auth/register` accepts `displayName`, `password`, and at least one of `email` or E.164 `phone`.
+- `POST /api/v1/auth/register` requires `displayName`, `password`, `email`, and E.164 `phone`.
 - `POST /api/v1/auth/login` accepts `identifier` (email or phone) and `password`.
 - `GET /api/v1/auth/me` returns the current account.
 - `POST /api/v1/auth/logout` revokes the current session.

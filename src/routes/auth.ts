@@ -49,13 +49,10 @@ const profileImageUrlSchema = z.string().trim().max(2048).nullable().refine((val
 
 const registrationSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
-  email: z.string().trim().email().max(254).optional(),
-  phone: z.string().trim().regex(/^\+[1-9][0-9]{7,14}$/, 'Use an international phone number, such as +251912345678.').optional(),
+  email: z.string().trim().email().max(254),
+  phone: z.string().trim().regex(/^\+[1-9][0-9]{7,14}$/, 'Use an international phone number, such as +251912345678.'),
   password: z.string().min(6).max(72).refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password must be 72 bytes or fewer.'),
-}).strict().refine((account) => account.email !== undefined || account.phone !== undefined, {
-  message: 'Provide an email address, a phone number, or both.',
-  path: ['email'],
-})
+}).strict()
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1).max(254),

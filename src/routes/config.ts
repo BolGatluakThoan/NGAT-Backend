@@ -42,6 +42,10 @@ const brandingSchema = z.object({
   welcomeTitle: z.string().trim().min(1).max(200),
   welcomeBody: z.string().trim().min(1).max(500),
   welcomeBackgroundImageUrl: brandingImageUrlSchema.nullable(),
+  dashboardWelcomeKicker: z.string().trim().min(1).max(100).optional(),
+  dashboardWelcomeTitle: z.string().trim().min(1).max(200).optional(),
+  dashboardWelcomeBody: z.string().trim().min(1).max(500).optional(),
+  dashboardWelcomeBackgroundImageUrl: brandingImageUrlSchema.nullable().optional(),
   footerCredit: z.string().trim().max(200),
 }).strict().superRefine((branding, context) => {
   if (branding.logoType !== 'text' && !branding.logoImageUrl) {
@@ -142,7 +146,16 @@ configRouter.put('/', requireStudentSession, requireAdmin, async (request, respo
       `INSERT INTO app_config (id, public_config)
        VALUES (1, $1::jsonb)
        ON CONFLICT (id) DO UPDATE
-       SET public_config = app_config.public_config || $1::jsonb, updated_at = now()
+       SET public_config = CASE
+         WHEN $1::jsonb ? 'branding' THEN jsonb_set(
+           app_config.public_config || $1::jsonb,
+           '{branding}',
+           COALESCE(app_config.public_config->'branding', '{}'::jsonb) || $1::jsonb->'branding',
+           true
+         )
+         ELSE app_config.public_config || $1::jsonb
+       END,
+       updated_at = now()
        RETURNING public_config`,
       [JSON.stringify(parsed.data)],
     )
