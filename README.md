@@ -15,29 +15,6 @@ Express and PostgreSQL API foundation for the NGAT student application.
 The API listens on port `4000` by default. `GET /api/v1/health` checks PostgreSQL connectivity; `GET /api/v1/config` returns the public configuration stored in the database. Administrators manage public configuration, including branding, contacts, and About page content, through the authenticated administration panels.
 The **Admin → Branding** panel manages both the sign-in welcome and the logged-in home-page greeting, including an optional background image uploaded to the API or provided as an HTTP(S) URL.
 The **Admin → Contact details and page links** panel can enable guest access to published courses. When enabled, anonymous visitors can read published lessons and course images; assessment questions, student activity, profile assets, payment routes, and administration remain protected. Guest lessons are read-only, and the guest home page keeps a sign-in link.
-The same panel configures an optional Telegram AI support bot. To enable it:
-
-1. Create a Telegram bot with [BotFather](https://t.me/BotFather), then set the bot token as the server's `TELEGRAM_BOT_TOKEN` secret. Do not put the token in app settings or client code.
-2. Set `TELEGRAM_WEBHOOK_SECRET` to a private, random value of at least 16 characters using only letters, numbers, `_`, or `-`.
-3. Configure `NEON_AI_GATEWAY_BASE_URL` and `NEON_AI_GATEWAY_TOKEN` for a Neon AI Gateway branch with available credits. Optionally set `TELEGRAM_AGENT_MODEL` (defaults to `claude-haiku-4-5`).
-4. Deploy the server and run the database migrations (`npm run db:migrate`).
-5. Register `https://YOUR_API_HOST/api/v1/telegram/webhook` as the bot webhook with Telegram's `setWebhook` API, passing the same secret as `secret_token` and `message` as an allowed update.
-6. In **Admin → Contact details and page links → Telegram AI support**, enable the assistant and enter the Telegram bot username. Add the human team's Telegram contact in the contact list for handoff, then save.
-
-On Windows PowerShell, you can register the webhook without placing the bot token directly in the command:
-
-```powershell
-$botToken = Read-Host "Telegram bot token"
-$webhookSecret = Read-Host "Webhook secret"
-$body = @{
-  url = "https://YOUR_API_HOST/api/v1/telegram/webhook"
-  secret_token = $webhookSecret
-  allowed_updates = @("message")
-} | ConvertTo-Json -Compress
-Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/bot$botToken/setWebhook" -ContentType "application/json" -Body $body
-```
-
-The assistant uses published lesson text and optional admin guidance, and can answer general questions when enabled. It cannot guarantee that every answer is correct and hands uncertain NGAT questions to the human Telegram contact. It stores a short context of up to four exchanges per Telegram chat, expiring after 24 hours; `/forget` clears it. Users are informed that AI processes messages and should not send sensitive information. Admin guidance is included in the public app configuration, so do not put secrets or private information there.
 
 Run the React client from `../client` with `npm run dev`. Its Vite development proxy forwards `/api` requests to `http://127.0.0.1:4000`; for a separate production API host, set `VITE_API_BASE_URL` when building the client.
 

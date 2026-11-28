@@ -13,7 +13,6 @@ import { healthRouter } from './routes/health.js'
 import { contactRouter } from './routes/contact.js'
 import { paymentsRouter } from './routes/payments.js'
 import { studentDataRouter } from './routes/studentData.js'
-import { telegramRouter } from './routes/telegram.js'
 
 export const app = express()
 const courseAssetsDirectory = fileURLToPath(new URL('../assets/course/', import.meta.url))
@@ -68,7 +67,6 @@ app.use('/api/v1/health', healthRouter)
 app.use('/api/v1/config', configRouter)
 app.use('/api/v1/auth', authRouter)
 app.use('/api/v1/contact', contactRouter)
-app.use('/api/v1/telegram', telegramRouter)
 app.use('/api/v1/payments', paymentsRouter)
 app.use('/api/v1/student-data', studentDataRouter)
 app.use('/api/v1/branding-assets', express.static(brandingAssetsDirectory, {
