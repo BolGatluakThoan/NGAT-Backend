@@ -1,10 +1,10 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { requireLearningAccess, requireStudentSession } from '../auth/middleware.js'
+import { optionalStudentSession, requireStudentOrGuestLearningAccess } from '../auth/middleware.js'
 import { pool } from '../db/pool.js'
 
 export const contentRouter = Router()
-contentRouter.use(requireStudentSession, requireLearningAccess)
+contentRouter.use(optionalStudentSession, requireStudentOrGuestLearningAccess)
 
 const uuidSchema = z.uuid()
 const searchQuerySchema = z.string().trim().min(2).max(80)
@@ -13,6 +13,15 @@ const quizKindSchema = z.enum(['practice', 'mock'])
 function validId(rawId: string) {
   const parsed = uuidSchema.safeParse(rawId)
   return parsed.success ? parsed.data : undefined
+}
+
+function lessonContentForRequest(content: Record<string, unknown>, isGuest: boolean) {
+  if (!isGuest) return content
+  const readableContent = { ...content }
+  const hasQuiz = Array.isArray(readableContent.quiz) && readableContent.quiz.length > 0
+  delete readableContent.quiz
+  readableContent.guestQuizAvailable = hasQuiz
+  return readableContent
 }
 
 contentRouter.get('/subjects', async (_request, response, next) => {
@@ -55,7 +64,7 @@ contentRouter.get('/subjects', async (_request, response, next) => {
   }
 })
 
-contentRouter.get('/offline-bundle', async (_request, response, next) => {
+contentRouter.get('/offline-bundle', async (request, response, next) => {
   try {
     const [subjectsResult, lessonsResult] = await Promise.all([
       pool.query<{
@@ -119,7 +128,7 @@ contentRouter.get('/offline-bundle', async (_request, response, next) => {
       subjectName: lesson.subject_name,
       title: lesson.title,
       summary: lesson.summary,
-      content: lesson.content,
+      content: lessonContentForRequest(lesson.content, !request.student),
       durationMinutes: lesson.duration_minutes,
       displayOrder: lesson.display_order,
       parentId: lesson.parent_id,
@@ -441,7 +450,7 @@ contentRouter.get('/lessons/:lessonId', async (request, response, next) => {
         subjectName: lesson.subject_name,
         title: lesson.title,
         summary: lesson.summary,
-        content: lesson.content,
+        content: lessonContentForRequest(lesson.content, !request.student),
         durationMinutes: lesson.duration_minutes,
         displayOrder: lesson.display_order,
         parentId: lesson.parent_id,

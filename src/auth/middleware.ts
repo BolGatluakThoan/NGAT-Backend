@@ -150,3 +150,26 @@ export async function requireLearningAccess(request: Request, response: Response
     },
   })
 }
+
+export async function requireStudentOrGuestLearningAccess(request: Request, response: Response, next: NextFunction) {
+  if (request.student) {
+    await requireLearningAccess(request, response, next)
+    return
+  }
+
+  try {
+    const result = await pool.query<{ enabled: boolean }>(
+      `SELECT COALESCE(public_config->>'allowGuestCourseAccess' = 'true', false) AS enabled
+       FROM app_config
+       WHERE id = 1`,
+    )
+    if (result.rows[0]?.enabled) {
+      next()
+      return
+    }
+
+    response.status(401).json({ error: { code: 'AUTH_REQUIRED', message: 'Sign in to continue.' } })
+  } catch (error) {
+    next(error)
+  }
+}

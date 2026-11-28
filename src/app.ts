@@ -3,7 +3,7 @@ import cookieParser from 'cookie-parser'
 import express, { type ErrorRequestHandler } from 'express'
 import { fileURLToPath } from 'node:url'
 import { env } from './config/env.js'
-import { requireLearningAccess, requireStudentSession } from './auth/middleware.js'
+import { optionalStudentSession, requireLearningAccess, requireStudentOrGuestLearningAccess, requireStudentSession } from './auth/middleware.js'
 import { downloadAuthenticatedImage } from './cloudinary.js'
 import { authRouter } from './routes/auth.js'
 import { adminRouter } from './routes/admin.js'
@@ -13,6 +13,7 @@ import { healthRouter } from './routes/health.js'
 import { contactRouter } from './routes/contact.js'
 import { paymentsRouter } from './routes/payments.js'
 import { studentDataRouter } from './routes/studentData.js'
+import { telegramRouter } from './routes/telegram.js'
 
 export const app = express()
 const courseAssetsDirectory = fileURLToPath(new URL('../assets/course/', import.meta.url))
@@ -67,6 +68,7 @@ app.use('/api/v1/health', healthRouter)
 app.use('/api/v1/config', configRouter)
 app.use('/api/v1/auth', authRouter)
 app.use('/api/v1/contact', contactRouter)
+app.use('/api/v1/telegram', telegramRouter)
 app.use('/api/v1/payments', paymentsRouter)
 app.use('/api/v1/student-data', studentDataRouter)
 app.use('/api/v1/branding-assets', express.static(brandingAssetsDirectory, {
@@ -75,7 +77,7 @@ app.use('/api/v1/branding-assets', express.static(brandingAssetsDirectory, {
   immutable: true,
   maxAge: '1y',
 }))
-app.use('/api/v1/content/assets', requireStudentSession, requireLearningAccess, express.static(courseAssetsDirectory, { index: false }))
+app.use('/api/v1/content/assets', optionalStudentSession, requireStudentOrGuestLearningAccess, express.static(courseAssetsDirectory, { index: false }))
 app.use('/api/v1/content/user-assets', userAssetsRouter)
 app.use('/api/v1/content', contentRouter)
 app.use('/api/v1/admin', adminRouter)

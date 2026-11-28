@@ -107,10 +107,20 @@ const aboutSchema = z.object({
 })
 const contactSettingsSchema = z.object({
   contacts: z.array(contactSchema).max(20).optional(),
+  allowGuestCourseAccess: z.boolean().optional(),
+  telegramAgentEnabled: z.boolean().optional(),
+  telegramAgentUsername: z.string().trim().refine((value) => (
+    value === '' || /^[A-Za-z0-9_]{5,32}$/.test(value)
+  ), 'Enter a Telegram bot username without @, or leave it blank.').optional(),
+  telegramAgentInstructions: z.string().trim().max(3000).optional(),
+  telegramAgentUseGeneralKnowledge: z.boolean().optional(),
+  telegramAgentHandoffEnabled: z.boolean().optional(),
   showContactsOnLogin: z.boolean().optional(),
   showContactsOnContactPage: z.boolean().optional(),
   showContactPageLinkOnLogin: z.boolean().optional(),
+  showContactPageLinkOnRegistration: z.boolean().optional(),
   showAboutPageLinkOnLogin: z.boolean().optional(),
+  showAboutPageLinkOnRegistration: z.boolean().optional(),
   showAboutPageLinkInFooter: z.boolean().optional(),
   showContactPageLinkInFooter: z.boolean().optional(),
   showContactFormOnLogin: z.boolean().optional(),
