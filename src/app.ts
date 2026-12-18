@@ -51,9 +51,10 @@ app.disable('x-powered-by')
 app.use(cors({
   credentials: true,
   origin(origin, callback) {
+    const capacitorAndroidOrigin = origin === 'https://localhost'
     const localDevelopmentOrigin = env.NODE_ENV === 'development'
       && /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(origin ?? '')
-    if (!origin || env.CORS_ORIGINS.includes(origin) || localDevelopmentOrigin) {
+    if (!origin || capacitorAndroidOrigin || env.CORS_ORIGINS.includes(origin) || localDevelopmentOrigin) {
       callback(null, true)
       return
     }

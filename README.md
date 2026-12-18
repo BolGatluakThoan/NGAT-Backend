@@ -14,7 +14,7 @@ Express and PostgreSQL API foundation for the NGAT student application.
 
 The API listens on port `4000` by default. `GET /api/v1/health` checks PostgreSQL connectivity; `GET /api/v1/config` returns the public configuration stored in the database. Administrators manage public configuration, including branding, contacts, and About page content, through the authenticated administration panels.
 The **Admin → Branding** panel manages both the sign-in welcome and the logged-in home-page greeting, including an optional background image uploaded to the API or provided as an HTTP(S) URL.
-The **Admin → Contact details and page links** panel can enable guest access to published courses. When enabled, anonymous visitors can read published lessons and course images; assessment questions, student activity, profile assets, payment routes, and administration remain protected. Guest lessons are read-only, and the guest home page keeps a sign-in link.
+The **Admin → Contact details and page links** panel controls guest access to published courses. When enabled, anonymous visitors can read published lessons and course images; assessment questions, student activity, profile assets, payment routes, and administration remain protected. When disabled, visitors must sign in to access courses. Guest lessons are read-only, and the guest home page keeps a sign-in link.
 
 Run the React client from `../client` with `npm run dev`. Its Vite development proxy forwards `/api` requests to `http://127.0.0.1:4000`; for a separate production API host, set `VITE_API_BASE_URL` when building the client.
 
@@ -25,7 +25,7 @@ Student auth routes:
 - `GET /api/v1/auth/me` returns the current account.
 - `POST /api/v1/auth/logout` revokes the current session.
 
-Auth uses bcrypt password hashes and opaque, hashed server-side sessions in HttpOnly cookies. Browser requests must send credentials, and production origins must be listed in `CORS_ORIGINS`. For the Capacitor Android app, include `https://localhost` in `CORS_ORIGINS`; production session cookies use `SameSite=None; Secure` for cross-origin credentialed requests. Registration is rate-limited; contact verification, password reset, and account recovery are not implemented yet.
+Auth uses bcrypt password hashes and opaque, hashed server-side sessions in HttpOnly cookies. Browser requests must send credentials, and production website origins must be listed in `CORS_ORIGINS`. The Capacitor Android origin `https://localhost` is allowed by the API; production session cookies use `SameSite=None; Secure` for cross-origin credentialed requests. Registration is rate-limited; contact verification, password reset, and account recovery are not implemented yet.
 
 Administrators can manage subjects and lessons through the admin-only `/api/v1/admin` routes and the client’s **Content Admin** page. The role is never accepted from public registration. To grant admin access to a trusted existing account, connect pgAdmin to `ngat_master_guide` and run:
 
@@ -39,6 +39,8 @@ RETURNING id, email, role;
 Sign out and back in after changing the role. The admin content API writes an audit event for each create/update/delete. Deleting a parent lesson or subject also permanently deletes its sub-lessons or lessons after an explicit confirmation. Run migrations after pulling changes to create the audit table.
 
 The lesson editor supports regular lessons, practice quizzes, and mock exams. Quiz authors can set instructions, time limit, difficulty, question group/type, passage, dynamic answer choices, the correct choice, explanation, and optional diagram markup. Quiz questions are stored in the lesson `content.quiz` array; `correct` is a zero-based choice index. Students see their selected and correct answers, correctness, and explanations after submission. Scores are calculated in the browser and are not saved.
+
+Run `npm run db:export-offline-content` before an Android release to export published lesson text and local course images into the frontend public folder for APK packaging. The export removes quiz questions and answers and does not change guest-access settings. Set `OFFLINE_CONTENT_OUTPUT_DIR` to the frontend `public` directory and `DATABASE_URL` to the intended database; the exporter only reads course tables.
 
 Admins can add an image link or upload JPEG, PNG, WebP, or GIF images (up to 5 MB) for subjects, lessons/exams, and individual quiz questions. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment. Course images and profile avatars are uploaded as authenticated Cloudinary assets and served through the API's existing session and learning-access checks. Branding images use secure Cloudinary delivery URLs. Existing local uploads remain available from the backend's assets directory. Never commit `.env` or expose the API secret in client code.
 

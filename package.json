@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "db:migrate": "tsx src/db/migrate.ts",
-    "db:import-legacy": "tsx src/db/importLegacy.ts"
+    "db:import-legacy": "tsx src/db/importLegacy.ts",
+    "db:export-offline-content": "tsx src/db/exportOfflineContent.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
